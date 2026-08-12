@@ -1,21 +1,26 @@
 package uk.bit1.spring_jpa.security;
 
-import static org.springframework.security.config.Customizer.withDefaults;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
 import org.springframework.http.HttpMethod;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configuration.*;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
-//@EnableWebSecurity
 @EnableMethodSecurity
 public class SecurityConfig {
 
@@ -33,22 +38,59 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
-                .httpBasic(withDefaults())
+                .oauth2ResourceServer(resourceServer -> resourceServer
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(new KeycloakJwtAuthenticationConverter())))
                 .build();
     }
 
-    @Bean
-    UserDetailsService userDetailsService() {
-        UserDetails alice = User.withUsername("alice")
-                .password("{noop}password")
-                .roles("USER")
-                .build();
+    static final class KeycloakJwtAuthenticationConverter
+            implements Converter<Jwt, AbstractAuthenticationToken> {
 
-        UserDetails bob = User.withUsername("bob")
-                .password("{noop}password")
-                .roles("ADMIN", "USER")
-                .build();
+        @Override
+        public AbstractAuthenticationToken convert(Jwt jwt) {
+            Collection<GrantedAuthority> authorities = new ArrayList<>();
+            authorities.addAll(realmRoles(jwt));
+            authorities.addAll(scopeAuthorities(jwt));
 
-        return new InMemoryUserDetailsManager(alice, bob);
+            String principalName = jwt.getClaimAsString("preferred_username");
+            if (principalName == null || principalName.isBlank()) {
+                principalName = jwt.getSubject();
+            }
+
+            return new JwtAuthenticationToken(jwt, authorities, principalName);
+        }
+
+        private Collection<GrantedAuthority> realmRoles(Jwt jwt) {
+            Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+            if (realmAccess == null) {
+                return List.of();
+            }
+
+            Object roles = realmAccess.get("roles");
+            if (!(roles instanceof Collection<?> roleNames)) {
+                return List.of();
+            }
+
+            return roleNames.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .map(role -> role.toUpperCase(Locale.ROOT))
+                    .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
+                    .map(GrantedAuthority.class::cast)
+                    .toList();
+        }
+
+        private Collection<GrantedAuthority> scopeAuthorities(Jwt jwt) {
+            String scope = jwt.getClaimAsString("scope");
+            if (scope == null || scope.isBlank()) {
+                return List.of();
+            }
+
+            return Arrays.stream(scope.split(" "))
+                    .filter(value -> !value.isBlank())
+                    .map(value -> new SimpleGrantedAuthority("SCOPE_" + value))
+                    .map(GrantedAuthority.class::cast)
+                    .toList();
+        }
     }
 }

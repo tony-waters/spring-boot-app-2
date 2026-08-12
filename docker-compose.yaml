@@ -1,4 +1,53 @@
 services:
+  keycloak-db:
+    image: postgres:17
+    container_name: spring-jpa-keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - keycloak_data:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.2
+    container_name: spring-jpa-keycloak
+    command:
+      - start-dev
+      - --import-realm
+      - --hostname-strict=false
+      - --http-enabled=true
+      - --log-level=INFO,org.keycloak.events:debug
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://localhost:8082
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      QUARKUS_HTTP_ACCESS_LOG_ENABLED: "true"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/9000; printf \"GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3; grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    ports:
+      - "8082:8080"
+    volumes:
+      - ./keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+
   postgres:
     image: postgres:17
     container_name: spring-jpa-postgres
@@ -22,6 +71,8 @@ services:
       dockerfile: ./Dockerfile
     container_name: spring-jpa-app
     depends_on:
+      keycloak:
+        condition: service_healthy
       postgres:
         condition: service_healthy
     environment:
@@ -36,12 +87,37 @@ services:
       SPRING_DATASOURCE_PASSWORD: spring_pass
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
 
+      ISSUER_URI: http://localhost:8082/realms/spring-jpa
+      JWK_SET_URI: http://keycloak:8080/realms/spring-jpa/protocol/openid-connect/certs
+
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
 
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,prometheus
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ./Dockerfile
+    container_name: spring-jpa-frontend
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      PORT: 5173
+      BACKEND_URL: http://app:8080
+      PUBLIC_BASE_URL: http://localhost:5174
+      SESSION_SECRET: local-dev-change-this-32-byte-minimum-session-secret
+      OIDC_ISSUER_URL: http://keycloak:8080/realms/spring-jpa
+      OIDC_BROWSER_ISSUER_URL: http://localhost:8082/realms/spring-jpa
+      OIDC_CLIENT_ID: spring-jpa-web
+      OIDC_CLIENT_SECRET: spring-jpa-web-secret
+      COOKIE_SECURE: "false"
+    ports:
+      - "${FRONTEND_HOST_PORT:-5174}:5173"
     restart: unless-stopped
 
   seeder:
@@ -69,6 +145,7 @@ services:
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info
       MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED: "true"
 
+      APP_SEED_CUSTOMER_COUNT: 100
       APP_LOGGING_LEVEL: INFO
     ports:
       - "8081:8080"
@@ -76,3 +153,4 @@ services:
 
 volumes:
   postgres_data:
+  keycloak_data:

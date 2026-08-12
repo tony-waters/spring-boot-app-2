@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Customer Tickets</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div>
+        <p class="eyebrow">Spring Boot JPA</p>
+        <h1>Customer Tickets</h1>
+      </div>
+      <div class="auth-form">
+        <span id="session-user" class="session-user">Not signed in</span>
+        <a id="login-link" class="button-link" href="/login">Sign in</a>
+        <button id="logout-button" type="button" class="hidden">Sign out</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <section class="panel sidebar">
+        <div class="panel-heading">
+          <h2>Customers</h2>
+          <button id="refresh-customers" class="icon-button" title="Refresh customers">Refresh</button>
+        </div>
+
+        <form id="search-form" class="search-form">
+          <input id="customer-search" placeholder="Search by name" />
+          <button type="submit">Search</button>
+        </form>
+
+        <form id="create-customer-form" class="stack-form">
+          <h3>New Customer</h3>
+          <input id="new-customer-name" placeholder="Display name" minlength="2" maxlength="80" required />
+          <button type="submit">Create Customer</button>
+        </form>
+
+        <ul id="customer-list" class="list"></ul>
+      </section>
+
+      <section class="panel detail">
+        <div id="empty-state" class="empty-state">
+          <h2>Select a customer</h2>
+          <p>Choose a customer to view profile details and manage tickets.</p>
+        </div>
+
+        <div id="customer-workspace" class="hidden">
+          <div class="detail-header">
+            <div>
+              <p class="eyebrow">Customer</p>
+              <h2 id="customer-name"></h2>
+              <p id="customer-profile" class="muted"></p>
+            </div>
+            <form id="rename-form" class="inline-form">
+              <input id="rename-input" placeholder="New display name" minlength="2" maxlength="80" required />
+              <button type="submit">Rename</button>
+            </form>
+          </div>
+
+          <div class="toolbar">
+            <select id="status-filter">
+              <option value="">All statuses</option>
+              <option value="OPEN">Open</option>
+              <option value="IN_PROGRESS">In progress</option>
+              <option value="RESOLVED">Resolved</option>
+              <option value="CLOSED">Closed</option>
+            </select>
+            <input id="tag-filter" placeholder="Filter by tag" />
+            <button id="apply-ticket-filter">Apply</button>
+          </div>
+
+          <div class="split">
+            <div>
+              <form id="profile-form" class="stack-form">
+                <h3>Profile</h3>
+                <input id="profile-email" type="email" placeholder="Email address" required />
+                <label class="checkbox-row">
+                  <input id="profile-marketing" type="checkbox" />
+                  Marketing opt-in
+                </label>
+                <button type="submit">Save Profile</button>
+              </form>
+
+              <form id="ticket-form" class="stack-form">
+                <h3>Raise Ticket</h3>
+                <textarea id="ticket-description" placeholder="Ticket description" minlength="10" maxlength="255" required></textarea>
+                <button type="submit">Raise Ticket</button>
+              </form>
+            </div>
+
+            <div>
+              <div class="panel-heading compact">
+                <h3>Tickets</h3>
+              </div>
+              <ul id="ticket-list" class="list tickets"></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ package uk.bit1.spring_jpa.bootstrap;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uk.bit1.spring_jpa.domain.customer.Customer;
@@ -19,8 +20,6 @@ import java.util.Random;
 @RequiredArgsConstructor
 public class DemoDataSeederService {
 
-    private static final int CUSTOMER_COUNT = 5_000; // TODO: make this value externalised
-//    private static final int CUSTOMER_COUNT = 100;
     private static final int BATCH_SIZE = 250;
     private static final long RANDOM_SEED = 42L;
 
@@ -30,6 +29,9 @@ public class DemoDataSeederService {
 
     private final Random random = new Random(RANDOM_SEED);
 
+    @Value("${app.seed.customer-count:100}")
+    private int customerCount;
+
     @Transactional
     public void seedIfEmpty() {
         if (customerRepository.count() > 0) {
@@ -38,7 +40,7 @@ public class DemoDataSeederService {
             return;
         }
 
-        log.info("Seeding started");
+        log.info("Seeding started: {} customers", customerCount);
 
         List<Tag> tags = createTags();
         createCustomersWithTickets();
@@ -53,7 +55,7 @@ public class DemoDataSeederService {
     private void createCustomersWithTickets() {
         List<Customer> batch = new ArrayList<>(BATCH_SIZE);
 
-        for (int i = 0; i < CUSTOMER_COUNT; i++) {
+        for (int i = 0; i < customerCount; i++) {
             Customer customer = buildCustomer(i);
             batch.add(customer);
 
